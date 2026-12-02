@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lily Point-Lines</title>
+<style>
+
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+
+// ---------- 1. Paint a lily bouquet on a hidden canvas ----------
+
+const SW = 600, SH = 800;
+
+const src = document.createElement('canvas');
+
+src.width = SW; src.height = SH;
+
+const s = src.getContext('2d', { willReadFrequently: true });
+
+let seed = 7;
+
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function stem(x0, y0, x1, y1, bend) {
+
+  s.strokeStyle = '#3d7a2e'; s.lineWidth = 10; s.lineCap = 'round';
+
+  s.beginPath(); s.moveTo(x0, y0);
+
+  s.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + y1) / 2, x1, y1);
+
+  s.stroke();
+
+}
+
+function petal(L, w) {
+
+  const p = new Path2D();
+
+  p.moveTo(0, 0);
+
+  p.bezierCurveTo(-w, -L * .3, -w * 1.15, -L * .8, 0, -L);
+
+  p.bezierCurveTo(w * 1.15, -L * .8, w, -L * .3, 0, 0);
+
+  return p;
+
+}
+
+function lily(cx, cy, size, rot) {
+
+  const L = 135 * size, w = 36 * size;
+
+  for (let i = 0; i < 6; i++) {
+
+    const a = rot + i * Math.PI / 3 + (rnd() - .5) * .3;
+
+    const len = L * (.85 + rnd() * .3);
+
+    s.save();
+
+    s.translate(cx, cy); s.rotate(a);
+
+    const path = petal(len, w);
+
+    const g = s.createLinearGradient(0, 0, 0, -len);
+
+    g.addColorStop(0, '#d8b4fe');
+
+    g.addColorStop(.25, '#c084fc');
+
+    g.addColorStop(.6, '#9333ea');
+
+    g.addColorStop(1, '#6d28d9');
+
+    s.fillStyle = g; s.fill(path);
+
+    s.clip(path);
+
+    // dark spots
+
+    s.fillStyle = 'rgba(68,20,120,.75)';
+
+    for (let k = 0; k < 40; k++) {
+
+      s.beginPath();
+
+      s.arc((rnd() - .5) * w * 1.4, -len * (.15 + rnd() * .7), 1 + rnd() * 2.2, 0, 7);
+
+      s.fill();
+
+    }
+
+    // yellow midrib
+
+    s.strokeStyle = '#c4b5fd'; s.lineWidth = 3 * size;
+
+    s.beginPath(); s.moveTo(0, 0); s.lineTo(0, -len * .55); s.stroke();
+
+    s.restore();
+
+  }
+
+  // stamens
+
+  for (let i = 0; i < 6; i++) {
+
+    const a = rot + .4 + i * .5 + (rnd() - .5) * .4;
+
+    const len = (90 + rnd() * 40) * size;
+
+    const ex = cx + Math.sin(a) * len, ey = cy - Math.cos(a) * len;
+
+    s.strokeStyle = '#d8d83a'; s.lineWidth = 3;
+
+    s.beginPath(); s.moveTo(cx, cy); s.lineTo(ex, ey); s.stroke();
+
+    s.fillStyle = '#d8661a';
+
+    s.beginPath(); s.ellipse(ex, ey, 9 * size, 5 * size, a, 0, 7); s.fill();
+
+  }
+
+}
+
+stem(300, 790, 355, 120, 30);
+
+stem(300, 790, 190, 300, -40);
+
+stem(300, 790, 400, 420, 30);
+
+stem(300, 790, 230, 590, -30);
+
+// name beside the stem
+
+s.save();
+
+s.translate(385, 650);
+
+s.rotate(-.16);
+
+s.textAlign = 'center';
+
+s.textBaseline = 'middle';
+
+s.font = 'bold 82px Georgia';
+
+const ng = s.createLinearGradient(-120, 0, 120, 0);
+
+ng.addColorStop(0, '#7b2cff');
+
+ng.addColorStop(.55, '#a855f7');
+
+ng.addColorStop(1, '#d8b4fe');
+
+s.fillStyle = ng;
+
+s.strokeStyle = '#7b2cff';
+
+s.lineWidth = 2;
+
+s.strokeText('Jesz', 0, 0);
+
+s.fillText('Jesz', 0, 0);
+
+s.restore();
+
+// bud
+
+const bg = s.createLinearGradient(0, 40, 0, 150);
+
+bg.addColorStop(0, '#d8d84a'); bg.addColorStop(1, '#6fa03a');
+
+s.fillStyle = bg; s.beginPath(); s.ellipse(350, 95, 24, 55, .15, 0, 7); s.fill();
+
+lily(190, 300, 1.0, -.4);
+
+lily(410, 430, 1.05, .6);
+
+lily(230, 590, .95, 2.2);
+
+// ---------- 2. Turn pixels into particles ----------
+
+const px = s.getImageData(0, 0, SW, SH).data;
+
+const P = [];
+
+const STEP = 2;
+
+for (let y = 0; y < SH; y += STEP) {
+
+  for (let x = 0; x < SW; x += STEP) {
+
+    const i = (y * SW + x) * 4;
+
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+
+    if (px[i + 3] < 40 || r + g + b < 60) continue;
+
+    P.push({
+
+      hx: x, hy: y, x: x + (rnd() - .5) * 220, y: y + (rnd() - .5) * 220,
+
+      vx: 0, vy: 0, col: `rgb(${r},${g},${b})`,
+
+      streak: rnd() < .06, ph: rnd() * 6.28
+
+    });
+
+  }
+
+}
+
+// ---------- 3. Animate ----------
+
+const cv = document.getElementById('c');
+
+const ctx = cv.getContext('2d');
+
+let W, H, scale, sx, sy, ox, oy, mx = -999, my = -999;
+
+function resize() {
+
+  const d = Math.min(devicePixelRatio || 1, 2);
+
+  W = cv.width = innerWidth * d; H = cv.height = innerHeight * d;
+
+  scale = Math.min(W / SW, H / SH) * .95;
+
+  sx = scale;
+  sy = scale * .86;
+
+  ox = (W - SW * sx) / 2; oy = (H - SH * sy) / 2;
+
+}
+
+addEventListener('resize', resize); resize();
+
+function point(e) {
+
+  const d = W / innerWidth;
+
+  mx = ((e.clientX * d) - ox) / sx;
+
+  my = ((e.clientY * d) - oy) / sy;
+
+}
+
+cv.addEventListener('pointermove', point);
+
+cv.addEventListener('pointerdown', point);
+
+cv.addEventListener('pointerleave', () => { mx = my = -999; });
+
+cv.addEventListener('pointerup', () => { mx = my = -999; });
+
+function frame(t) {
+
+  t *= .001;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.setTransform(sx, 0, 0, sy, ox, oy);
+
+  // update + draw dots
+
+  for (const p of P) {
+
+    const tx = p.hx + Math.sin(t * 1.2 + p.hy * .02 + p.ph) * 1.2;
+
+    const ty = p.hy + Math.cos(t * 1.1 + p.hx * .02) * 1.2;
+
+    p.vx += (tx - p.x) * .06; p.vy += (ty - p.y) * .06;
+
+    const dx = p.x - mx, dy = p.y - my, d2 = dx * dx + dy * dy;
+
+    if (d2 < 6400) {
+
+      const f = (1 - Math.sqrt(d2) / 80) * 6, d = Math.sqrt(d2) + .01;
+
+      p.vx += dx / d * f; p.vy += dy / d * f;
+
+    }
+
+    p.vx *= .82; p.vy *= .82;
+
+    p.x += p.vx; p.y += p.vy;
+
+    ctx.fillStyle = p.col;
+
+    ctx.fillRect(p.x - 1, p.y - 1, 2.8, 2.8);
+
+  }
+
+  // wind streaks
+
+  ctx.strokeStyle = 'rgba(255,255,255,.13)';
+
+  ctx.lineWidth = .5;
+
+  ctx.beginPath();
+
+  for (const p of P) {
+
+    if (!p.streak) continue;
+
+    const len = 15 + 45 * (.5 + .5 * Math.sin(t * 1.5 + p.hy * .03 + p.ph));
+
+    ctx.moveTo(p.x, p.y);
+
+    ctx.lineTo(p.x - len, p.y + Math.sin(t + p.ph) * 2);
+
+  }
+
+  ctx.stroke();
+
+  requestAnimationFrame(frame);
+
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
+ 
